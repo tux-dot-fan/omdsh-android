@@ -3,7 +3,9 @@ package com.omdsh.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,13 +30,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,13 +78,21 @@ fun ProfileScreen(
     // 直接在 item 里引用可空参数会解析不到。
     val sendMessage = onSendMessage
 
-    // 签到提示
+    // 签到提示：必须真的显示出来。之前只是 clearToast()，用户点了完全没反应。
+    val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.toast) {
         state.toast?.let {
+            snackbarHostState.showSnackbar(it)
             vm.clearToast()
         }
     }
 
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        // 顶栏自己用 statusBarsPadding()，所以 Scaffold 不再重复消费 inset
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -121,6 +135,7 @@ fun ProfileScreen(
             }
             else -> {
                 ProfileContent(
+                    modifier = Modifier.weight(1f),
                     state = state,
                     profile = profile,
                     isSelf = isSelf,
@@ -133,10 +148,12 @@ fun ProfileScreen(
             }
         }
     }
+    }
 }
 
 @Composable
 private fun ProfileContent(
+    modifier: Modifier = Modifier,
     state: com.omdsh.app.ui.screens.ProfileUiState,
     profile: com.omdsh.app.data.model.UserDetail?,
     isSelf: Boolean,
@@ -147,7 +164,7 @@ private fun ProfileContent(
     onSendMessage: ((String) -> Unit)?,
     vm: ProfileViewModel,
 ) {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(modifier = modifier.fillMaxSize()) {
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

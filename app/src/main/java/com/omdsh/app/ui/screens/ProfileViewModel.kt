@@ -123,7 +123,13 @@ class ProfileViewModel(
         viewModelScope.launch {
             when (val r = container.api.signIn()) {
                 is ApiResult.Success -> {
-                    _state.update { it.copy(signing = false, toast = "签到成功") }
+                    // 服务端会返回具体文案（如"签到成功,获得5积分"），优先用它
+                    _state.update {
+                        it.copy(
+                            signing = false,
+                            toast = r.data.message?.takeIf { m -> m.isNotBlank() } ?: "签到成功",
+                        )
+                    }
                     load()
                     loadTab(3)
                 }

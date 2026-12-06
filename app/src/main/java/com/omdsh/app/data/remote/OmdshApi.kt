@@ -332,28 +332,43 @@ class OmdshApi(private val client: ApiClient) {
     }
 
     /**
-     * POST /api/member/privateMsgList —— 私信会话列表。
+     * POST /api/member/privateMsg —— 我的私信列表（表格页）。
      *
-     * ⚠️ 线上实测（2026-12-05）：该接口当前恒返回 success=false "用户不存在"，
-     * 与规格描述不符。属于服务端缺陷，客户端需优雅降级，详见 README「已知限制」。
+     * ⚠️ 线上实测（2026-12-06）：网站 /member/{username}/privateMsg 页面调的是
+     * POST /api/member/privateMsg，body 只有 { page, size }，返回自己的全部私信。
+     *
+     * 注意：客户端之前把 privateMsg 和 privateMsgList 两个接口用反了 ——
+     * privateMsgList 是"某个人的会话"，需要 fromUsername；
+     * 用 page/size 去调它必然返回「用户不存在」。
      */
-    suspend fun privateMsgList(page: Int = 1, size: Int = 20): ApiResult<PrivateMsgResponse> {
+    suspend fun privateMsgList(page: Int = 1, size: Int = 50): ApiResult<PrivateMsgResponse> {
         val body = buildJsonObject {
             put("page", page)
             put("size", size)
         }
-        return client.post("/api/member/privateMsgList", body, PrivateMsgResponse.serializer())
-    }
-
-    /** POST /api/member/privateMsg —— 聊天记录（body.fromUsername，最多 50 条，时间升序） */
-    suspend fun privateMessages(fromUsername: String): ApiResult<PrivateMsgResponse> {
-        val body = buildJsonObject { put("fromUsername", fromUsername) }
         return client.post("/api/member/privateMsg", body, PrivateMsgResponse.serializer())
     }
 
-    /** POST /api/member/sendMsg —— 发私信 */
+    /**
+     * POST /api/member/privateMsgList —— 与某个人的会话记录。
+     *
+     * body.fromUsername，最多 50 条，时间升序（网站 XPrivateMsgList 组件实测）。
+     */
+    suspend fun privateMessages(fromUsername: String): ApiResult<PrivateMsgResponse> {
+        val body = buildJsonObject { put("fromUsername", fromUsername) }
+        return client.post("/api/member/privateMsgList", body, PrivateMsgResponse.serializer())
+    }
+
+    /**
+     * POST /api/member/sendMsg —— 发私信。
+     *
+     * ⚠️ 线上实测（2026-12-06）：网站发送私信的 body 字段是 toUser，
+     * 不是 toUsername。之前用 toUsername 导致服务端拿不到目标用户，
+     * 提示「用户不存在」。这里两个字段都带上，兼容不同版本服务端。
+     */
     suspend fun sendMessage(toUsername: String, content: String): ApiResult<SimpleResponse> {
         val body = buildJsonObject {
+            put("toUser", toUsername)
             put("toUsername", toUsername)
             put("content", content)
             put("token", "")

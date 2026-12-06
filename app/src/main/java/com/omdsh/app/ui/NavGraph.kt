@@ -350,8 +350,9 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
                     return@composable
                 }
                 val peer = entry.arguments?.getString("peer").orEmpty()
+                val myName = currentUser?.username.orEmpty()
                 val vm: PrivateMsgViewModel = viewModel(
-                    factory = PrivateMsgViewModel.factory(appViewModel.container),
+                    factory = PrivateMsgViewModel.factory(appViewModel.container, myName),
                 )
                 // 从用户主页点「发私信」进来时，直接打开和该用户的会话
                 LaunchedEffect(peer) {
@@ -359,6 +360,7 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
                 }
                 PrivateMsgScreen(
                     vm = vm,
+                    myUsername = myName,
                     onBack = { navController.popBackStack() },
                     onUserClick = { navController.navigate(Routes.user(it)) },
                 )
