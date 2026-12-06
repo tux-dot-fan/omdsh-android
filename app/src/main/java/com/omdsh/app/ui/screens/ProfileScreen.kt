@@ -1,5 +1,6 @@
 package com.omdsh.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Card
+import androidx.compose.material3.Button
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.omdsh.app.core.Config
 import com.omdsh.app.data.model.Post
+import com.omdsh.app.util.HtmlEntities
 import com.omdsh.app.util.TimeFormat
 
 /**
@@ -70,7 +73,12 @@ fun ProfileScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(if (isSelf) "我的" else (state.profile?.username ?: "用户主页")) },
+            title = {
+                Text(
+                    if (isSelf) "我的" else (state.profile?.username ?: "用户主页"),
+                    fontWeight = FontWeight.Bold,
+                )
+            },
             actions = {
                 if (isSelf) {
                     IconButton(onClick = onSettings) {
@@ -78,6 +86,10 @@ fun ProfileScreen(
                     }
                 }
             },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+            ),
         )
 
         // 不能用 return@Column 提前返回：Column 内容 lambda 里提前 return 会让
@@ -122,20 +134,12 @@ private fun ProfileContent(
 ) {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AsyncImage(
+                            com.omdsh.app.ui.components.Avatar(
                                 model = Config.avatarUrl(profile?.avatarUrl.orEmpty(), profile?.headImg),
-                                contentDescription = profile?.username,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape),
+                                username = profile?.username.orEmpty(),
+                                size = 60.dp,
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -163,8 +167,13 @@ private fun ProfileContent(
                         Spacer(Modifier.height(12.dp))
 
                         // 统计：发帖 / 评论 / 收藏 / 积分
+                        Spacer(Modifier.height(16.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             StatCell("发帖", profile?.postCount ?: 0)
@@ -175,18 +184,21 @@ private fun ProfileContent(
 
                         if (isSelf) {
                             Spacer(Modifier.height(12.dp))
-                            OutlinedButton(
+                            Button(
                                 onClick = { vm.signIn() },
                                 enabled = !state.signing,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null)
+                                Icon(
+                                    Icons.Filled.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
                                 Spacer(Modifier.width(8.dp))
                                 Text(if (state.signing) "签到中…" else "每日签到")
                             }
                         }
                     }
-                }
             }
 
             item {
@@ -305,7 +317,7 @@ private fun SimplePostRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = post.title,
+                text = HtmlEntities.decode(post.title),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

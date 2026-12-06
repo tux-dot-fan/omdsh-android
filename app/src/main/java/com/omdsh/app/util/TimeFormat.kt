@@ -35,6 +35,42 @@ object TimeFormat {
         }
     }
 
+    /**
+     * 列表用的紧凑时间（规格 §7.6）。
+     *
+     * 列表元数据行空间有限，绝对时间写成 "2026-09-22 10:38" 会太长，
+     * 导致元数据换行。这里超过 30 天只显示 "09-22"，跨年才带年份。
+     */
+    fun short(iso: String?): String {
+        val instant = parse(iso) ?: return ""
+        val now = Instant.now()
+        val seconds = Duration.between(instant, now).seconds
+        if (seconds < 0) return compact(instant)
+        return when {
+            seconds < 60 -> "刚刚"
+            seconds < 3600 -> "${seconds / 60}分钟前"
+            seconds < 86400 -> "${seconds / 3600}小时前"
+            seconds < 172800 -> "昨天"
+            seconds < 2592000 -> "${seconds / 86400}天前"
+            else -> compact(instant)
+        }
+    }
+
+    private val compactFormatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("MM-dd", Locale.getDefault())
+    private val compactYearFormatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.getDefault())
+
+    private fun compact(instant: Instant): String {
+        // 注意：Instant 不支持 MonthOfYear/DayOfMonth 字段，必须先转成 ZonedDateTime
+        val zoned = instant.atZone(ZoneId.systemDefault())
+        return if (zoned.year == java.time.LocalDate.now().year) {
+            compactFormatter.format(zoned)
+        } else {
+            compactYearFormatter.format(zoned)
+        }
+    }
+
     /** 绝对时间：2026-12-04 15:53。 */
     fun absolute(iso: String?): String {
         val instant = parse(iso) ?: return ""

@@ -19,6 +19,7 @@ import io.noties.markwon.image.ImageItem
 import io.noties.markwon.image.ImagesPlugin
 import io.noties.markwon.image.SchemeHandler
 import okhttp3.OkHttpClient
+import com.omdsh.app.util.HtmlEntities
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
@@ -132,7 +133,8 @@ fun MarkdownText(
                     }
                 }
             }
-            markwon.setMarkdown(tv, markdown)
+            // 服务端正文里的 emoji 被转义成实体，先解码再交给 Markwon
+            markwon.setMarkdown(tv, HtmlEntities.decode(markdown))
         },
     )
 }

@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import com.omdsh.app.data.model.Comment
 import com.omdsh.app.ui.components.ErrorState
 import com.omdsh.app.ui.components.LoadingState
 import com.omdsh.app.ui.components.MarkdownText
+import com.omdsh.app.util.HtmlEntities
 import com.omdsh.app.util.TimeFormat
 
 /**
@@ -94,7 +96,12 @@ fun PostDetailScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(post?.title?.take(20) ?: "帖子详情") },
+                title = {
+                    Text(
+                        post?.title?.take(20) ?: "帖子详情",
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -124,6 +131,10 @@ fun PostDetailScreen(
                         }
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                ),
             )
         },
         bottomBar = {
@@ -172,17 +183,16 @@ fun PostDetailScreen(
                     item {
                         Column {
                             Text(
-                                post.title,
+                                HtmlEntities.decode(post.title),
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                             )
                             Spacer(Modifier.height(10.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                AsyncImage(
+                                com.omdsh.app.ui.components.Avatar(
                                     model = Config.avatarUrl(post.author.avatarUrl, post.author.headImg),
-                                    contentDescription = post.author.username,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(32.dp).clip(CircleShape),
+                                    username = post.author.username,
+                                    size = 32.dp,
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Column(modifier = Modifier.clickable { onUserClick(post.author.username) }) {
@@ -205,16 +215,9 @@ fun PostDetailScreen(
                                 )
                             }
                             Spacer(Modifier.height(10.dp))
-                            Row {
-                                val tagName = post.tag.name.ifBlank { post.tag.enName }
-                                if (tagName.isNotBlank()) {
-                                    Text(
-                                        "#" + tagName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(end = 8.dp),
-                                    )
-                                }
+                            val tagName = post.tag.name.ifBlank { post.tag.enName }
+                            if (tagName.isNotBlank()) {
+                                com.omdsh.app.ui.components.CategoryChip(tagName)
                             }
                         }
                     }
@@ -359,11 +362,10 @@ fun CommentItem(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(8.dp))
-            AsyncImage(
+            com.omdsh.app.ui.components.Avatar(
                 model = Config.avatarUrl(comment.author.avatarUrl, comment.author.headImg),
-                contentDescription = comment.author.username,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(22.dp).clip(CircleShape),
+                username = comment.author.username,
+                size = 22.dp,
             )
             Spacer(Modifier.width(6.dp))
             Text(

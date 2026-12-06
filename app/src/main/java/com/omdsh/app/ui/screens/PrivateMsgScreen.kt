@@ -135,13 +135,10 @@ fun PrivateMsgScreen(
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AsyncImage(
+                            com.omdsh.app.ui.components.Avatar(
                                 model = Config.avatarUrl(c.from?.avatarUrl.orEmpty(), c.from?.headImg),
-                                contentDescription = peer,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape),
+                                username = peer,
+                                size = 32.dp,
                             )
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {

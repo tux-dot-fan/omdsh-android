@@ -31,6 +31,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,7 +69,7 @@ fun NotificationScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("通知") },
+            title = { Text("通知", fontWeight = FontWeight.Bold) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
@@ -78,6 +80,10 @@ fun NotificationScreen(
                     Icon(Icons.Filled.DoneAll, contentDescription = "全部已读")
                 }
             },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
+            ),
         )
 
         // 不能用 return@Column 提前返回：Column 内容 lambda 里提前 return 会让
@@ -126,13 +132,10 @@ private fun NotificationRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        AsyncImage(
+        com.omdsh.app.ui.components.Avatar(
             model = Config.avatarUrl(msg.from?.avatarUrl.orEmpty(), msg.from?.headImg),
-            contentDescription = msg.from?.username,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape),
+            username = msg.from?.username.orEmpty(),
+            size = 36.dp,
         )
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -144,7 +147,7 @@ private fun NotificationRow(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = TimeFormat.relative(msg.createdAt),
+                    text = TimeFormat.short(msg.createdAt),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -158,11 +161,18 @@ private fun NotificationRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (!msg.read) {
-                Text(
-                    text = "未读",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        text = "未读",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
             }
         }
     }
