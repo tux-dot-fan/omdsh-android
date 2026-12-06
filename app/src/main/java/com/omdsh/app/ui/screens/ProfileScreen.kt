@@ -1,0 +1,325 @@
+package com.omdsh.app.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.omdsh.app.core.Config
+import com.omdsh.app.data.model.Post
+import com.omdsh.app.util.TimeFormat
+
+/**
+ * 「我的」页 / 用户主页（规格 T7.1 / T7.3）。
+ *
+ * 顶部是用户资料 + 积分 + 签到，下面四个 Tab：发帖 / 评论 / 收藏 / 积分记录。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfileScreen(
+    vm: ProfileViewModel,
+    isSelf: Boolean,
+    onPostClick: (String) -> Unit,
+    onUserClick: (String) -> Unit,
+    onSettings: () -> Unit = {},
+    onEditPost: (String) -> Unit = {},
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+
+    // 签到提示
+    LaunchedEffect(state.toast) {
+        state.toast?.let {
+            vm.clearToast()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(if (isSelf) "我的" else (state.profile?.username ?: "用户主页")) },
+            actions = {
+                if (isSelf) {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "设置")
+                    }
+                }
+            },
+        )
+
+        // 不能用 return@Column 提前返回：Column 内容 lambda 里提前 return 会让
+        // Compose group 栈失衡，触发 IndexOutOfBoundsException（ComposerImpl.exitGroup）。
+        // 改成 if/else 分支，保证每一帧的 group 数量一致。
+        val profile = state.profile
+        when {
+            state.loading && profile == null -> {
+                com.omdsh.app.ui.components.LoadingState(Modifier.weight(1f))
+            }
+            state.error != null && profile == null -> {
+                com.omdsh.app.ui.components.ErrorState(
+                    state.error!!,
+                    modifier = Modifier.weight(1f),
+                    onRetry = { vm.load() },
+                )
+            }
+            else -> {
+                ProfileContent(
+                    state = state,
+                    profile = profile,
+                    isSelf = isSelf,
+                    onPostClick = onPostClick,
+                    onUserClick = onUserClick,
+                    onEditPost = onEditPost,
+                    vm = vm,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileContent(
+    state: com.omdsh.app.ui.screens.ProfileUiState,
+    profile: com.omdsh.app.data.model.UserDetail?,
+    isSelf: Boolean,
+    onPostClick: (String) -> Unit,
+    onUserClick: (String) -> Unit,
+    onEditPost: (String) -> Unit,
+    vm: ProfileViewModel,
+) {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AsyncImage(
+                                model = Config.avatarUrl(profile?.avatarUrl.orEmpty(), profile?.headImg),
+                                contentDescription = profile?.username,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = profile?.username.orEmpty(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "Lv${profile?.level ?: 1} · ${profile?.role ?: "USER"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (!profile?.signature.isNullOrBlank()) {
+                                    Text(
+                                        text = profile!!.signature!!,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // 统计：发帖 / 评论 / 收藏 / 积分
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            StatCell("发帖", profile?.postCount ?: 0)
+                            StatCell("评论", profile?.commentCount ?: 0)
+                            StatCell("收藏", profile?.count?.fav ?: 0)
+                            StatCell("积分", profile?.point ?: 0)
+                        }
+
+                        if (isSelf) {
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = { vm.signIn() },
+                                enabled = !state.signing,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (state.signing) "签到中…" else "每日签到")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                ScrollableTabRow(
+                    selectedTabIndex = state.tab,
+                    edgePadding = 8.dp,
+                ) {
+                    listOf("发帖", "评论", "收藏", "积分").forEachIndexed { idx, label ->
+                        Tab(
+                            selected = state.tab == idx,
+                            onClick = { vm.selectTab(idx) },
+                            text = { Text(label) },
+                        )
+                    }
+                }
+            }
+
+            if (state.listError != null) {
+                item {
+                    com.omdsh.app.ui.components.ErrorBox(state.listError!!)
+                }
+            }
+
+            when (state.tab) {
+                0 -> items(state.posts, key = { it.pid + it.createdAt }) { post ->
+                    SimplePostRow(post, onPostClick, onUserClick, onEditPost, isSelf)
+                }
+                1 -> items(state.comments, key = { it.cid }) { c ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { c.post?.pid?.let(onPostClick) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = c.content,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "于《${c.post?.title.orEmpty()}》 · ${TimeFormat.relative(c.createdAt)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                2 -> items(state.favorites, key = { it.pid + it.createdAt }) { post ->
+                    SimplePostRow(post, onPostClick, onUserClick, onEditPost, isSelf)
+                }
+                3 -> items(state.points, key = { it.createdAt + it.point }) { p ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(p.reason, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = TimeFormat.absolute(p.createdAt),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = (if (p.point >= 0) "+" else "") + p.point,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (p.point >= 0) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (state.listLoading) {
+                item { com.omdsh.app.ui.components.LoadMoreFooter(loading = true, hasMore = true) }
+            }
+        }
+}
+
+@Composable
+private fun StatCell(label: String, value: Int) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 个人主页 / 用户主页里的帖子行（比列表页更紧凑）。 */
+@Composable
+private fun SimplePostRow(
+    post: Post,
+    onPostClick: (String) -> Unit,
+    onUserClick: (String) -> Unit,
+    onEditPost: (String) -> Unit,
+    isSelf: Boolean,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onPostClick(post.pid) }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = post.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${post.author.username} · ${TimeFormat.relative(post.createdAt)} · 回复 ${post.count.comments}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (isSelf) {
+            IconButton(onClick = { onEditPost(post.pid) }) {
+                Icon(Icons.Filled.Edit, contentDescription = "编辑")
+            }
+        }
+    }
+}
