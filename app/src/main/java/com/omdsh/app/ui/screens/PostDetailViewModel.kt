@@ -7,8 +7,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewModelScope
 import com.omdsh.app.data.model.Comment
 import com.omdsh.app.data.model.Post
+import com.omdsh.app.data.model.UserCandidate
 import com.omdsh.app.data.remote.ApiResult
 import com.omdsh.app.data.remote.OmdshApi
+import com.omdsh.app.data.remote.UserSearchService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,9 @@ data class PostDetailUiState(
     val hasMoreComments: Boolean = false,
     val postingComment: Boolean = false,
     val toast: String? = null,
+    /** @提及的候选用户 */
+    val candidates: List<UserCandidate> = emptyList(),
+    val candidatesLoading: Boolean = false,
 )
 
 /**
@@ -32,12 +37,29 @@ data class PostDetailUiState(
  * 注意：详情接口是 POST /api/post/{pid}（GET 会 404）。
  * body 里的 count:true 才会计浏览量（T4.1）。
  */
-class PostDetailViewModel(private val api: OmdshApi) : ViewModel() {
+class PostDetailViewModel(
+    private val api: OmdshApi,
+    private val userSearch: UserSearchService,
+) : ViewModel() {
 
     private val _state = MutableStateFlow(PostDetailUiState())
     val state: StateFlow<PostDetailUiState> = _state.asStateFlow()
 
     private var pid: String = ""
+
+    /**
+     * 搜索 @提及 的候选用户。
+     *
+     * 服务端没有用户搜索接口，由 UserSearchService 聚合热门用户、
+     * 帖子作者和精确匹配得到。
+     */
+    fun searchCandidates(keyword: String) {
+        _state.value = _state.value.copy(candidatesLoading = true)
+        viewModelScope.launch {
+            val list = userSearch.search(keyword)
+            _state.value = _state.value.copy(candidatesLoading = false, candidates = list)
+        }
+    }
 
     fun load(postId: String) {
         pid = postId
@@ -205,9 +227,12 @@ class PostDetailViewModel(private val api: OmdshApi) : ViewModel() {
     companion object {
         const val COMMENT_PAGE_SIZE = 20
 
-        fun factory(api: OmdshApi): ViewModelProvider.Factory =
+        fun factory(
+            api: OmdshApi,
+            userSearch: UserSearchService,
+        ): ViewModelProvider.Factory =
             viewModelFactory {
-                initializer { PostDetailViewModel(api) }
+                initializer { PostDetailViewModel(api, userSearch) }
             }
     }
 }

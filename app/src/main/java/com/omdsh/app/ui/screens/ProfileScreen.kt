@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -61,8 +63,14 @@ fun ProfileScreen(
     onUserClick: (String) -> Unit,
     onSettings: () -> Unit = {},
     onEditPost: (String) -> Unit = {},
+    /** 给别人发私信（自己的主页不显示）。 */
+    onSendMessage: ((String) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+
+    // 提到顶层：LazyColumn 的 item lambda 不是 inline 的，
+    // 直接在 item 里引用可空参数会解析不到。
+    val sendMessage = onSendMessage
 
     // 签到提示
     LaunchedEffect(state.toast) {
@@ -71,7 +79,11 @@ fun ProfileScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
         TopAppBar(
             title = {
                 Text(
@@ -115,6 +127,7 @@ fun ProfileScreen(
                     onPostClick = onPostClick,
                     onUserClick = onUserClick,
                     onEditPost = onEditPost,
+                    onSendMessage = sendMessage,
                     vm = vm,
                 )
             }
@@ -130,6 +143,8 @@ private fun ProfileContent(
     onPostClick: (String) -> Unit,
     onUserClick: (String) -> Unit,
     onEditPost: (String) -> Unit,
+    /** 给别人发私信（自己的主页不显示）。 */
+    onSendMessage: ((String) -> Unit)?,
     vm: ProfileViewModel,
 ) {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -180,6 +195,26 @@ private fun ProfileContent(
                             StatCell("评论", profile?.commentCount ?: 0)
                             StatCell("收藏", profile?.count?.fav ?: 0)
                             StatCell("积分", profile?.point ?: 0)
+                        }
+
+                        // 给他人主页时提供「发私信」入口（网站同款）
+                        if (!isSelf && onSendMessage != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Button(
+                                onClick = {
+                                    val target = profile?.username.orEmpty()
+                                    if (target.isNotBlank()) onSendMessage(target)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Chat,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("发私信")
+                            }
                         }
 
                         if (isSelf) {

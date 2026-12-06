@@ -1,5 +1,6 @@
 package com.omdsh.app.ui
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -63,12 +64,15 @@ object Routes {
     const val LOGIN = "login"
     const val USER = "user/{username}"
     const val NOTIFICATION = "notification"
-    const val PRIVATE_MSG = "private_msg"
+    const val PRIVATE_MSG = "private_msg?peer={peer}"
     const val SETTINGS = "settings"
 
     fun postDetail(pid: String) = "post/$pid"
     fun editor(pid: String? = null) = if (pid.isNullOrBlank()) "editor?pid=" else "editor?pid=$pid"
     fun user(username: String) = "user/$username"
+    /** 打开私信页；带 peer 时直接进入该用户的会话。 */
+    fun privateMsg(peer: String? = null): String =
+        if (peer.isNullOrBlank()) "private_msg?peer=" else "private_msg?peer=$peer"
 }
 
 private data class BottomTab(
@@ -101,6 +105,9 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
     val showBottomBar = currentRoute in bottomTabs.map { it.route }
 
     Scaffold(
+        // 顶部 inset 由各页面自己的 TopAppBar 处理，这里不能再加一次，
+        // 否则状态栏高度会被算两遍（标题下方出现大片空白）。
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(
@@ -189,7 +196,7 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
                     isLoggedIn = isLoggedIn,
                     onLoginRequired = { navController.navigate(Routes.LOGIN) },
                     onOpenNotification = { navController.navigate(Routes.NOTIFICATION) },
-                    onOpenPrivateMsg = { navController.navigate(Routes.PRIVATE_MSG) },
+                    onOpenPrivateMsg = { navController.navigate(Routes.privateMsg()) },
                 )
             }
 
@@ -228,7 +235,10 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
             ) { entry ->
                 val pid = entry.arguments?.getString("pid").orEmpty()
                 val vm: PostDetailViewModel = viewModel(
-                    factory = PostDetailViewModel.factory(appViewModel.api),
+                    factory = PostDetailViewModel.factory(
+                        appViewModel.api,
+                        appViewModel.container.userSearch,
+                    ),
                 )
                 PostDetailScreen(
                     postId = pid,
@@ -299,6 +309,13 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
                     isSelf = false,
                     onPostClick = { navController.navigate(Routes.postDetail(it)) },
                     onUserClick = { navController.navigate(Routes.user(it)) },
+                    onSendMessage = { target ->
+                        if (isLoggedIn) {
+                            navController.navigate(Routes.privateMsg(target))
+                        } else {
+                            navController.navigate(Routes.LOGIN)
+                        }
+                    },
                 )
             }
 
@@ -319,14 +336,27 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
             }
 
             // ---------- 私信 ----------
-            composable(Routes.PRIVATE_MSG) {
+            composable(
+                route = Routes.PRIVATE_MSG,
+                arguments = listOf(
+                    navArgument("peer") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
                 if (!isLoggedIn) {
                     LaunchedEffect(Unit) { navController.navigate(Routes.LOGIN) }
                     return@composable
                 }
+                val peer = entry.arguments?.getString("peer").orEmpty()
                 val vm: PrivateMsgViewModel = viewModel(
                     factory = PrivateMsgViewModel.factory(appViewModel.container),
                 )
+                // 从用户主页点「发私信」进来时，直接打开和该用户的会话
+                LaunchedEffect(peer) {
+                    if (peer.isNotBlank()) vm.openConversation(peer)
+                }
                 PrivateMsgScreen(
                     vm = vm,
                     onBack = { navController.popBackStack() },

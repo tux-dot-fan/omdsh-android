@@ -18,8 +18,29 @@ object TimeFormat {
     private val dayFormatter: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.getDefault())
 
+    /**
+     * 格式化结果缓存（性能）。
+     *
+     * 列表里每个 item 每次重组都会调 short()/absolute()，
+     * 里面要跑 Instant.parse() + DateTimeFormatter —— 这是纯 CPU 开销，
+     * 滚动时会被反复触发。ISO 串是不可变的，缓存后直接命中。
+     */
+    private val cache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) =
+            size > 512
+    }
+
+    private fun cached(key: String, compute: () -> String): String = synchronized(cache) {
+        cache.getOrPut(key) { compute() }
+    }
+
     /** 相对时间：3分钟前 / 2小时前 / 昨天 / 2026-12-04。 */
     fun relative(iso: String?): String {
+        if (iso.isNullOrBlank()) return ""
+        return cached("r:$iso") { relativeUncached(iso) }
+    }
+
+    private fun relativeUncached(iso: String): String {
         val instant = parse(iso) ?: return ""
         val now = Instant.now()
         val dur = Duration.between(instant, now)
@@ -42,6 +63,11 @@ object TimeFormat {
      * 导致元数据换行。这里超过 30 天只显示 "09-22"，跨年才带年份。
      */
     fun short(iso: String?): String {
+        if (iso.isNullOrBlank()) return ""
+        return cached("s:$iso") { shortUncached(iso) }
+    }
+
+    private fun shortUncached(iso: String): String {
         val instant = parse(iso) ?: return ""
         val now = Instant.now()
         val seconds = Duration.between(instant, now).seconds
@@ -73,8 +99,11 @@ object TimeFormat {
 
     /** 绝对时间：2026-12-04 15:53。 */
     fun absolute(iso: String?): String {
-        val instant = parse(iso) ?: return ""
-        return dayFormatter.format(instant.atZone(ZoneId.systemDefault()))
+        if (iso.isNullOrBlank()) return ""
+        return cached("a:$iso") {
+            val instant = parse(iso) ?: return@cached ""
+            dayFormatter.format(instant.atZone(ZoneId.systemDefault()))
+        }
     }
 
     private fun parse(iso: String?): Instant? {

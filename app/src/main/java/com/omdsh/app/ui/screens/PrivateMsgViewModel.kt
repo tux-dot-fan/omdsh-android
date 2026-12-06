@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewModelScope
 import com.omdsh.app.data.AppContainer
 import com.omdsh.app.data.model.MessageDTO
+import com.omdsh.app.data.model.UserCandidate
 import com.omdsh.app.data.remote.ApiResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,9 @@ data class PrivateMsgUiState(
     val peer: String = "",
     val messages: List<MessageDTO> = emptyList(),
     val draft: String = "",
+    /** 用户候选搜索结果（@提及 / 选人聊天） */
+    val candidates: List<UserCandidate> = emptyList(),
+    val candidatesLoading: Boolean = false,
 )
 
 class PrivateMsgViewModel(
@@ -61,6 +65,20 @@ class PrivateMsgViewModel(
     }
 
     fun setDraft(v: String) = _state.update { it.copy(draft = v) }
+
+    /**
+     * 搜索候选用户。
+     *
+     * 服务端无用户搜索接口，这里由 UserSearchService 聚合热门用户、
+     * 帖子作者和精确匹配得到。
+     */
+    fun searchCandidates(keyword: String) {
+        _state.update { it.copy(candidatesLoading = true) }
+        viewModelScope.launch {
+            val list = container.userSearch.search(keyword)
+            _state.update { it.copy(candidatesLoading = false, candidates = list) }
+        }
+    }
 
     /** 打开某个会话（调用即标记已读）。 */
     fun openConversation(username: String) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -79,6 +81,7 @@ fun PostDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var commentText by remember { mutableStateOf("") }
+    var showMentionPicker by remember { mutableStateOf(false) }
     var showPayDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(postId) { viewModel.load(postId) }
@@ -92,7 +95,25 @@ fun PostDetailScreen(
 
     val post = state.post
 
+    // @提及：打开用户选择面板。服务端没有用户搜索接口，
+    // 候选由热门用户 + 帖子作者聚合而来。
+    if (showMentionPicker) {
+        com.omdsh.app.ui.components.UserPickerSheet(
+            title = "选择要 @ 的用户",
+            candidates = state.candidates,
+            loading = state.candidatesLoading,
+            onSearch = viewModel::searchCandidates,
+            onPick = { u ->
+                showMentionPicker = false
+                // 网站端的 @ 格式：[@用户名](/member/用户名)
+                commentText += "[@${u.username}](/member/${u.username}) "
+            },
+            onDismiss = { showMentionPicker = false },
+        )
+    }
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -151,7 +172,7 @@ fun PostDetailScreen(
                             onLoginRequired()
                         }
                     },
-                    onMention = { commentText += "[@用户名](/member/用户名) " },
+                    onMention = { showMentionPicker = true },
                 )
             }
         },
@@ -447,8 +468,17 @@ fun CommentInputBar(
                 placeholder = { Text("说点什么…") },
                 maxLines = 4,
             )
-            Spacer(Modifier.width(8.dp))
-            TextButton(onClick = onMention) { Text("@") }
+            Spacer(Modifier.width(4.dp))
+            // @ 按钮：图标 + 文案，明确这是"选人提及"而不是打字
+            TextButton(onClick = onMention) {
+                Icon(
+                    Icons.Filled.AlternateEmail,
+                    contentDescription = "提及用户",
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("提及")
+            }
             Spacer(Modifier.width(4.dp))
             IconButton(onClick = onSend, enabled = !sending) {
                 if (sending) {
