@@ -20,6 +20,38 @@ import okhttp3.OkHttpClient
  */
 class OmdshApp : Application(), ImageLoaderFactory {
 
+    /**
+     * 全局共享的 OkHttpClient（性能）。
+     *
+     * 之前 ApiClient 和 Coil 各自 new 了一个 OkHttpClient，
+     * 两套连接池 = 两套 TLS 握手 + 两套 socket。
+     * 现在共用同一个实例，冷启动少一半握手开销，
+     * 而且 HTTP/2 连接复用率明显更高。
+     */
+    val sharedHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            // 连接池保留 5 分钟，空闲连接不立刻释放
+            .connectionPool(
+                okhttp3.ConnectionPool(
+                    maxIdleConnections = 8,
+                    keepAliveDuration = 5,
+                    timeUnit = java.util.concurrent.TimeUnit.MINUTES,
+                ),
+            )
+            .retryOnConnectionFailure(true)
+            // 图片请求也带 UA（和 API 一致），避免 Cloudflare 对缺 UA 的请求返回 403
+            .addInterceptor { chain ->
+                val req = chain.request().newBuilder()
+                    .header("User-Agent", com.omdsh.app.core.Config.USER_AGENT)
+                    .build()
+                chain.proceed(req)
+            }
+            .build()
+    }
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .memoryCache {
@@ -33,7 +65,8 @@ class OmdshApp : Application(), ImageLoaderFactory {
                     .maxSizeBytes(64L * 1024 * 1024)
                     .build()
             }
-            .okHttpClient { OkHttpClient.Builder().build() }
+            // 复用全局 OkHttp：共享连接池，避免图片请求再握手一次
+            .okHttpClient { sharedHttpClient }
             .respectCacheHeaders(false)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)

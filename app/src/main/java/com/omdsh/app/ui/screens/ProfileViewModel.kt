@@ -9,8 +9,13 @@ import com.omdsh.app.data.AppContainer
 import com.omdsh.app.data.model.CommentWithPost
 import com.omdsh.app.data.model.PointHistory
 import com.omdsh.app.data.model.Post
+import com.omdsh.app.data.local.LoadState
 import com.omdsh.app.data.model.UserDetail
 import com.omdsh.app.data.remote.ApiResult
+import com.omdsh.app.data.remote.mapData
+import com.omdsh.app.data.remote.UserCommentsResponse
+import com.omdsh.app.data.remote.UserPostsResponse
+import com.omdsh.app.data.remote.PointsResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,24 +59,41 @@ class ProfileViewModel(
         load()
     }
 
+    /**
+     * 加载个人资料：缓存优先。
+     *
+     * 自己的资料和他人主页都先渲染缓存，避免网络慢时白屏。
+     */
     fun load() {
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = it.profile == null, error = null) }
         viewModelScope.launch {
-            val r = if (isSelf) container.api.profile() else container.api.userProfile(username)
-            when (r) {
-                is ApiResult.Success -> {
-                    val p = r.data
-                    // 用户不存在时服务端返回 {} —— 全空字段视为不存在（§7 事实）
-                    val empty = p.username.isBlank() && p.id == 0 && p.uid.isBlank()
-                    _state.update {
-                        it.copy(
-                            loading = false,
-                            profile = if (empty) null else p,
-                            error = if (empty) "用户不存在" else null,
-                        )
+            val key = if (isSelf) "profile_self" else "profile_$username"
+            container.cachedLoader.load(
+                key = key,
+                serializer = UserDetail.serializer(),
+                fetch = {
+                    val r = if (isSelf) container.api.profile() else container.api.userProfile(username)
+                    r.mapData { it }
+                },
+            ).collect { st ->
+                when (st) {
+                    is LoadState.Data -> {
+                        val p = st.value
+                        // 用户不存在时服务端返回 {} —— 全空字段视为不存在（§7 事实）
+                        val empty = p.username.isBlank() && p.id == 0 && p.uid.isBlank()
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                profile = if (empty) null else p,
+                                error = if (empty) "用户不存在" else null,
+                            )
+                        }
+                    }
+                    is LoadState.Error -> _state.update { it.copy(loading = false, error = st.message) }
+                    LoadState.Loading -> _state.update {
+                        if (it.profile == null) it.copy(loading = true) else it
                     }
                 }
-                is ApiResult.Error -> _state.update { it.copy(loading = false, error = r.message) }
             }
             if (!isSelf) loadTab(_state.value.tab)
         }
@@ -88,29 +110,73 @@ class ProfileViewModel(
         _state.update { it.copy(listLoading = true, listError = null) }
         viewModelScope.launch {
             when (index) {
-                0 -> when (val r = container.api.userPosts(name)) {
-                    is ApiResult.Success -> _state.update {
-                        it.copy(listLoading = false, posts = r.data.posts, listError = null)
+                0 -> container.cachedLoader.load(
+                    key = "user_posts_$name",
+                    serializer = UserPostsResponse.serializer(),
+                    fetch = {
+                        container.api.userPosts(name).mapData {
+                            UserPostsResponse(success = true, posts = it.posts, total = it.total)
+                        }
+                    },
+                ).collect { st ->
+                    when (st) {
+                        is LoadState.Data -> _state.update {
+                            it.copy(listLoading = false, posts = st.value.posts, listError = null)
+                        }
+                        is LoadState.Error -> _state.update { it.copy(listLoading = false, listError = st.message) }
+                        LoadState.Loading -> Unit
                     }
-                    is ApiResult.Error -> _state.update { it.copy(listLoading = false, listError = r.message) }
                 }
-                1 -> when (val r = container.api.userComments(name)) {
-                    is ApiResult.Success -> _state.update {
-                        it.copy(listLoading = false, comments = r.data.comments, listError = null)
+                1 -> container.cachedLoader.load(
+                    key = "user_comments_$name",
+                    serializer = UserCommentsResponse.serializer(),
+                    fetch = {
+                        container.api.userComments(name).mapData {
+                            UserCommentsResponse(success = true, comments = it.comments, total = it.total)
+                        }
+                    },
+                ).collect { st ->
+                    when (st) {
+                        is LoadState.Data -> _state.update {
+                            it.copy(listLoading = false, comments = st.value.comments, listError = null)
+                        }
+                        is LoadState.Error -> _state.update { it.copy(listLoading = false, listError = st.message) }
+                        LoadState.Loading -> Unit
                     }
-                    is ApiResult.Error -> _state.update { it.copy(listLoading = false, listError = r.message) }
                 }
-                2 -> when (val r = container.api.userFavorites(name)) {
-                    is ApiResult.Success -> _state.update {
-                        it.copy(listLoading = false, favorites = r.data.posts, listError = null)
+                2 -> container.cachedLoader.load(
+                    key = "user_fav_$name",
+                    serializer = UserPostsResponse.serializer(),
+                    fetch = {
+                        container.api.userFavorites(name).mapData {
+                            UserPostsResponse(success = true, posts = it.posts, total = it.total)
+                        }
+                    },
+                ).collect { st ->
+                    when (st) {
+                        is LoadState.Data -> _state.update {
+                            it.copy(listLoading = false, favorites = st.value.posts, listError = null)
+                        }
+                        is LoadState.Error -> _state.update { it.copy(listLoading = false, listError = st.message) }
+                        LoadState.Loading -> Unit
                     }
-                    is ApiResult.Error -> _state.update { it.copy(listLoading = false, listError = r.message) }
                 }
-                3 -> when (val r = container.api.points(name)) {
-                    is ApiResult.Success -> _state.update {
-                        it.copy(listLoading = false, points = r.data.points, listError = null)
+                3 -> container.cachedLoader.load(
+                    key = "user_points_$name",
+                    serializer = PointsResponse.serializer(),
+                    fetch = {
+                        container.api.points(name).mapData {
+                            PointsResponse(success = true, points = it.points, total = it.total)
+                        }
+                    },
+                ).collect { st ->
+                    when (st) {
+                        is LoadState.Data -> _state.update {
+                            it.copy(listLoading = false, points = st.value.points, listError = null)
+                        }
+                        is LoadState.Error -> _state.update { it.copy(listLoading = false, listError = st.message) }
+                        LoadState.Loading -> Unit
                     }
-                    is ApiResult.Error -> _state.update { it.copy(listLoading = false, listError = r.message) }
                 }
             }
         }

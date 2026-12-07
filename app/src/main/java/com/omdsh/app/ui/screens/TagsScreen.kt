@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -21,10 +22,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,12 +34,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omdsh.app.data.AppContainer
+import com.omdsh.app.data.local.LoadState
 import com.omdsh.app.data.model.HotUser
 import com.omdsh.app.data.model.Tag
 import com.omdsh.app.data.remote.ApiResult
+import com.omdsh.app.data.remote.mapData
+import com.omdsh.app.data.remote.TagsResponse
 import com.omdsh.app.ui.components.Avatar
 import com.omdsh.app.ui.components.ErrorState
 import com.omdsh.app.ui.components.LoadingState
+import com.omdsh.app.ui.components.OmdshDivider
 import com.omdsh.app.ui.components.SectionHeader
 import com.omdsh.app.ui.theme.OmdshExtraColors
 
@@ -54,7 +59,7 @@ import com.omdsh.app.ui.theme.OmdshExtraColors
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TagsScreen(
-    api: com.omdsh.app.data.remote.OmdshApi,
+    container: AppContainer,
     onTagClick: (String) -> Unit,
     onUserClick: (String) -> Unit,
 ) {
@@ -63,14 +68,37 @@ fun TagsScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
 
+    // 缓存优先：先吐本地缓存让页面秒开，再后台刷新覆盖。
     LaunchedEffect(Unit) {
-        when (val r = api.tags()) {
-            is ApiResult.Success -> tags = r.data
-            is ApiResult.Error -> error = r.message
+        // ---- 标签 ----
+        launch {
+            container.cachedLoader.load(
+                key = "tags",
+                serializer = TagsResponse.serializer(),
+                fetch = {
+                    container.api.tags().mapData { TagsResponse(success = true, tags = it) }
+                },
+            ).collect { st ->
+                when (st) {
+                    is LoadState.Data -> tags = st.value.tags
+                    is LoadState.Error -> if (error == null) error = st.message
+                    LoadState.Loading -> Unit
+                }
+            }
         }
-        when (val r = api.hotUsers()) {
-            is ApiResult.Success -> hotUsers = r.data
-            is ApiResult.Error -> if (error == null) error = r.message
+        // ---- 热门用户 ----
+        launch {
+            container.cachedLoader.loadList(
+                key = "hot_users",
+                serializer = HotUser.serializer(),
+                fetch = { container.api.hotUsers() },
+            ).collect { st ->
+                when (st) {
+                    is LoadState.Data -> hotUsers = st.value
+                    is LoadState.Error -> if (error == null) error = st.message
+                    LoadState.Loading -> Unit
+                }
+            }
         }
         loading = false
     }
@@ -80,13 +108,7 @@ fun TagsScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        TopAppBar(
-            title = { Text("标签", fontWeight = FontWeight.Bold) },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                titleContentColor = MaterialTheme.colorScheme.onBackground,
-            ),
-        )
+        // 列表内大标题：省掉冗余 TopAppBar 的 56dp 高度，留白更紧凑。
         // 注意：这里不能用 return@Column 提前返回。Column 的内容 lambda 会被编译成
         // 带 group 标记的 Compose 组，提前 return 会让 group 栈失衡，
         // 触发 IndexOutOfBoundsException（ComposerImpl.exitGroup）。改用 if/else 分支。
@@ -102,14 +124,24 @@ fun TagsScreen(
                 }
 
                 item {
+                    Text(
+                        text = "标签",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+                    )
+                }
+
+                item {
                     SectionHeader(
                         text = "全部分类",
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
                     )
                 }
 
                 items(tags, key = { it.id }) { tag ->
                     TagRow(tag = tag, onClick = { onTagClick(tag.enName.ifBlank { tag.name }) })
+                    OmdshDivider(startOffset = 16.dp)
                 }
 
                 item {
@@ -121,6 +153,7 @@ fun TagsScreen(
 
                 items(hotUsers, key = { it.uid }) { u ->
                     HotUserRow(u = u, onClick = { onUserClick(u.username) })
+                    OmdshDivider(startOffset = 64.dp)
                 }
             }
         }
@@ -150,8 +183,9 @@ private fun TagRow(tag: Tag, onClick: () -> Unit) {
                     Icon(
                         Icons.Outlined.Whatshot,
                         contentDescription = "热门",
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.height(14.dp),
+                        // 品牌青 #4FC9C5 在白底上几乎不可见，改用主色
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp),
                     )
                 }
             }
@@ -167,7 +201,7 @@ private fun TagRow(tag: Tag, onClick: () -> Unit) {
             }
         }
         Text(
-            text = "${tag.count}",
+            text = "${tag.count} 帖",
             style = MaterialTheme.typography.labelMedium,
             color = extra.MetaFaint,
         )
@@ -176,7 +210,7 @@ private fun TagRow(tag: Tag, onClick: () -> Unit) {
             Icons.Filled.ChevronRight,
             contentDescription = null,
             tint = extra.MetaFaint,
-            modifier = Modifier.height(18.dp),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -200,7 +234,8 @@ private fun HotUserRow(u: HotUser, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Text(
             text = u.username,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

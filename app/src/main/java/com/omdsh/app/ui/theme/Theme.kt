@@ -110,11 +110,14 @@ data class ExtraColors(
     val Warning: Color,
     val TagBg: Color,
     val TagText: Color,
+    val TagBorder: Color,
     val Divider: Color,
     val MetaText: Color,
     val MetaFaint: Color,
     val AvatarFallback: Color,
     val AvatarFallbackText: Color,
+    /** 头像 fallback 的品牌色盘（背景 + 前景文字成对使用）。 */
+    val AvatarPalette: List<Pair<Color, Color>>,
 )
 
 private val LocalExtraColors = staticCompositionLocalOf {
@@ -123,11 +126,13 @@ private val LocalExtraColors = staticCompositionLocalOf {
         Warning = Color(0xFFF9A825),
         TagBg = Color(0xFFF1F5F9),
         TagText = Color(0xFF4B5563),
+        TagBorder = Color(0xFFE2E8F0),
         Divider = Color(0xFFE5E7EB),
         MetaText = Color(0xFF6B7280),
         MetaFaint = Color(0xFF9CA3AF),
         AvatarFallback = Color(0xFFE2E8F0),
         AvatarFallbackText = Color(0xFF64748B),
+        AvatarPalette = LIGHT_AVATAR_PALETTE,
     )
 }
 
@@ -142,6 +147,29 @@ object OmdshExtraColors {
  * 网站：正文 16 / 标题 16 / 元数据 12 / 计数 14 / 顶栏 15 / 品牌名 20。
  * 原生端把列表标题提到 titleMedium(16) 并加 SemiBold，比网页更好扫读。
  */
+
+/**
+ * 头像 fallback 品牌色盘（亮色）：浅青蓝底 + 深青蓝字。
+ *
+ * 之前全是纯灰 #E2E8F0，一屏几十个灰圆点，视觉上"很脏"也很廉价。
+ * 按 username 哈希稳定取色，同一用户每次都是同一个颜色。
+ */
+private val LIGHT_AVATAR_PALETTE = listOf(
+    Color(0xFFE0F2FE) to Color(0xFF0369A1),
+    Color(0xFFCCFBF1) to Color(0xFF0F766E),
+    Color(0xFFDBEAFE) to Color(0xFF1D4ED8),
+    Color(0xFFE0E7FF) to Color(0xFF4338CA),
+    Color(0xFFFEF3C7) to Color(0xFFB45309),
+)
+
+private val DARK_AVATAR_PALETTE = listOf(
+    Color(0xFF123A52) to Color(0xFF7DD3FC),
+    Color(0xFF114B44) to Color(0xFF5EEAD4),
+    Color(0xFF1E3A6B) to Color(0xFF93C5FD),
+    Color(0xFF2A2F63) to Color(0xFFA5B4FC),
+    Color(0xFF4A3417) to Color(0xFFFCD34D),
+)
+
 private val OmdshTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.Default,
@@ -172,8 +200,8 @@ private val OmdshTypography = Typography(
     titleMedium = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 17.sp,
+        lineHeight = 24.sp,
         letterSpacing = 0.sp,
     ),
     titleSmall = TextStyle(
@@ -192,13 +220,13 @@ private val OmdshTypography = Typography(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = 22.sp,
     ),
     bodySmall = TextStyle(
         fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
-        lineHeight = 18.sp,
+        lineHeight = 20.sp,
     ),
     labelLarge = TextStyle(
         fontFamily = FontFamily.Default,
@@ -246,11 +274,13 @@ fun OmdshTheme(
             Warning = Color(0xFFFFC94D),
             TagBg = Color(0xFF1F2937),
             TagText = Color(0xFFCBD5E1),
+            TagBorder = Color(0xFF374151),
             Divider = Color(0xFF334155),
             MetaText = Color(0xFF94A3B8),
             MetaFaint = Color(0xFF64748B),
             AvatarFallback = Color(0xFF334155),
             AvatarFallbackText = Color(0xFFCBD5E1),
+            AvatarPalette = DARK_AVATAR_PALETTE,
         )
     } else {
         ExtraColors(
@@ -258,11 +288,13 @@ fun OmdshTheme(
             Warning = Color(0xFFF9A825),
             TagBg = Color(0xFFF1F5F9),
             TagText = Color(0xFF4B5563),
+            TagBorder = Color(0xFFE2E8F0),
             Divider = Color(0xFFE5E7EB),
             MetaText = Color(0xFF6B7280),
             MetaFaint = Color(0xFF9CA3AF),
             AvatarFallback = Color(0xFFE2E8F0),
             AvatarFallbackText = Color(0xFF64748B),
+            AvatarPalette = LIGHT_AVATAR_PALETTE,
         )
     }
 

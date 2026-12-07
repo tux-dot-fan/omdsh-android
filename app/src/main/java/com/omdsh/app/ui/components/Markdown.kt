@@ -8,6 +8,7 @@ import android.text.method.LinkMovementMethod
 import android.text.style.URLSpan
 import android.widget.TextView
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -108,6 +109,11 @@ fun MarkdownText(
     val ctx = LocalContext.current
     val markwon = Markdown.get(ctx)
 
+    // 性能：remember 住「已解码的 markdown 源」。
+    // HtmlEntities.decode 每次都要扫一遍全文找 '&'，
+    // 正文可能几千字，在长帖详情里重复解码纯属浪费。
+    val decoded = remember(markdown) { HtmlEntities.decode(markdown) }
+
     AndroidView(
         modifier = modifier,
         factory = { c ->
@@ -133,8 +139,11 @@ fun MarkdownText(
                     }
                 }
             }
-            // 服务端正文里的 emoji 被转义成实体，先解码再交给 Markwon
-            markwon.setMarkdown(tv, HtmlEntities.decode(markdown))
+            // 只在文本真正变化时重新渲染 Markdown（避免重组时重复解析 + 重新下载图片）
+            if (tv.tag != decoded) {
+                tv.tag = decoded
+                markwon.setMarkdown(tv, decoded)
+            }
         },
     )
 }

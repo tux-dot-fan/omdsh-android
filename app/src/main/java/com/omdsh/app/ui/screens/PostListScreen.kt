@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,7 +30,8 @@ import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,8 +64,7 @@ import com.omdsh.app.ui.components.EmptyState
 import com.omdsh.app.ui.components.ErrorState
 import com.omdsh.app.ui.components.LoadMoreFooter
 import com.omdsh.app.ui.components.LoadingState
-import com.omdsh.app.ui.components.MetaFlowRow
-import com.omdsh.app.ui.components.MetaItem
+import com.omdsh.app.ui.components.OmdshDivider
 import com.omdsh.app.ui.theme.OmdshExtraColors
 import com.omdsh.app.util.HtmlEntities
 import com.omdsh.app.util.TimeFormat
@@ -110,17 +111,24 @@ fun PostListScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             )
         },
         floatingActionButton = {
             if (onCreatePost != null) {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = onCreatePost,
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 0.dp,
+                        pressedElevation = 0.dp,
+                        focusedElevation = 0.dp,
+                        hoveredElevation = 0.dp,
+                    ),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = "发帖")
                 }
@@ -202,10 +210,7 @@ fun PostListScreen(
                         }
                         items(state.posts, key = { it.pid + it.createdAt }) { post ->
                             PostRow(post = post, onClick = { onPostClick(post.pid) })
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = OmdshExtraColors.current.Divider,
-                            )
+                            OmdshDivider(startOffset = 68.dp)
                         }
                         item {
                             LoadMoreFooter(
@@ -294,38 +299,40 @@ fun PostRow(post: Post, onClick: () -> Unit) {
 
                 Spacer(Modifier.height(4.dp))
 
-                // 元数据行
-                MetaFlowRow {
+                // 元数据行：固定单行，不再用 FlowRow 自动换行。
+                // 之前 FlowRow 在小屏会折行，导致每行行高不一致、列表参差不齐。
+                // 现在标签 + "作者 · 浏览 · 时间" 固定一行，右侧省略号截断。
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     if (tagName.isNotBlank()) {
                         CategoryChip(tagName)
                     }
                     Text(
-                        text = post.author.username,
+                        text = buildString {
+                            append(post.author.username)
+                            append(" · ")
+                            append(post.viewCount)
+                            append(" 次浏览 · ")
+                            append(TimeFormat.short(post.createdAt))
+                        },
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
                         color = extra.MetaText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                    )
-                    MetaItem(
-                        icon = Icons.Outlined.RemoveRedEye,
-                        text = "${post.viewCount}",
-                    )
-                    MetaItem(
-                        icon = Icons.Outlined.Schedule,
-                        text = TimeFormat.short(post.createdAt),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
             }
 
-            // 右：回复数
-            if (post.count.comments > 0) {
-                Spacer(Modifier.width(8.dp))
-                CountBadge(
-                    icon = Icons.Outlined.ChatBubbleOutline,
-                    count = post.count.comments,
-                )
-            }
+            // 右：回复数（始终显示，包括 0），
+            // 否则有评论/没评论的帖子右列参差不齐，扫读时很难对齐。
+            Spacer(Modifier.width(8.dp))
+            CountBadge(
+                icon = Icons.Outlined.ChatBubbleOutline,
+                count = post.count.comments,
+            )
         }
     }
 }

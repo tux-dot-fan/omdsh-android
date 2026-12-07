@@ -30,6 +30,13 @@ sealed class ApiResult<out T> {
     data class Error(val message: String, val httpCode: Int = 0) : ApiResult<Nothing>()
 }
 
+/** 成功时转换数据，失败原样透传。缓存层用它把裸列表包成可缓存的响应对象。 */
+inline fun <T, R> ApiResult<T>.mapData(transform: (T) -> R): ApiResult<R> =
+    when (this) {
+        is ApiResult.Success -> ApiResult.Success(transform(data))
+        is ApiResult.Error -> this
+    }
+
 /**
  * 网络层（规格 T1.1 / T1.3 / T1.4）。
  *
@@ -38,7 +45,11 @@ sealed class ApiResult<out T> {
  *  - token 走 Cookie 注入，服务端不认 Authorization / X-Token（§2 事实 #2）
  *  - 响应可能是 {success:...} 包装，也可能裸数组 / 裸对象，必须都支持（§6.5 / T1.4）
  */
-class ApiClient(private val session: SessionStore) {
+class ApiClient(
+    private val session: SessionStore,
+    /** 复用全局 OkHttpClient，共享连接池（性能）。 */
+    private val sharedClient: OkHttpClient? = null,
+) {
 
     companion object {
         val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
@@ -51,15 +62,26 @@ class ApiClient(private val session: SessionStore) {
         explicitNulls = false
     }
 
-    private val client = OkHttpClient.Builder()
+    /**
+     * OkHttpClient。
+     *
+     * 优先用 Application 提供的共享实例（共享连接池）；
+     * 没有则自己建一个。
+     */
+    private val client: OkHttpClient = (sharedClient ?: OkHttpClient.Builder().build())
+        .newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
+        // 响应 gzip 解压交给 OkHttp，减少传输量
         .addInterceptor { chain ->
             val builder = chain.request().newBuilder()
                 .header("User-Agent", Config.USER_AGENT)
                 .header("Accept", "application/json")
-            session.cookieHeader()?.let { builder.header("Cookie", it) }
+                // 不要手动设置 Accept-Encoding: gzip ——
+                // OkHttp 只有在「自己」添加该头时才会透明解压响应体，
+                // 手动设置会导致 body 保持 gzip 压缩字节，解析必然失败。
+                session.cookieHeader()?.let { builder.header("Cookie", it) }
             chain.proceed(builder.build())
         }
         .build()
@@ -164,7 +186,11 @@ class ApiClient(private val session: SessionStore) {
         }
 
         // 2) 正常反序列化
-        runCatching { json.decodeFromString(serializer, text) }.getOrNull()?.let {
+        runCatching { json.decodeFromString(serializer, text) }
+            .onFailure { e ->
+                android.util.Log.w("OmdshApi", "解析失败: ${e.message}")
+            }
+            .getOrNull()?.let {
             return ApiResult.Success(it)
         }
 

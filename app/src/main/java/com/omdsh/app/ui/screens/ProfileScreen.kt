@@ -1,6 +1,7 @@
 package com.omdsh.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import coil.compose.AsyncImage
 import com.omdsh.app.core.Config
 import com.omdsh.app.data.model.Post
 import com.omdsh.app.util.HtmlEntities
+import com.omdsh.app.ui.components.OmdshDivider
 import com.omdsh.app.util.TimeFormat
 
 /**
@@ -205,13 +207,16 @@ private fun ProfileContent(
                                 .fillMaxWidth()
                                 .clip(MaterialTheme.shapes.medium)
                                 .background(MaterialTheme.colorScheme.surface)
-                                .padding(vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                // 加 1dp 描边，否则白卡贴在浅灰底上看不出边界
+                                .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)
+                                .padding(vertical = 14.dp),
                         ) {
-                            StatCell("发帖", profile?.postCount ?: 0)
-                            StatCell("评论", profile?.commentCount ?: 0)
-                            StatCell("收藏", profile?.count?.fav ?: 0)
-                            StatCell("积分", profile?.point ?: 0)
+                            // 四等分（weight），而不是 SpaceEvenly：
+                            // 数字变多位数时 SpaceEvenly 会挤在一起
+                            StatCell("发帖", profile?.postCount ?: 0, Modifier.weight(1f))
+                            StatCell("评论", profile?.commentCount ?: 0, Modifier.weight(1f))
+                            StatCell("收藏", profile?.count?.fav ?: 0, Modifier.weight(1f))
+                            StatCell("积分", profile?.point ?: 0, Modifier.weight(1f))
                         }
 
                         // 给他人主页时提供「发私信」入口（网站同款）
@@ -236,7 +241,8 @@ private fun ProfileContent(
 
                         if (isSelf) {
                             Spacer(Modifier.height(12.dp))
-                            Button(
+                            // 签到是次要操作，改成 OutlinedButton，不再用实心主按钮抢焦点
+                            OutlinedButton(
                                 onClick = { vm.signIn() },
                                 enabled = !state.signing,
                                 modifier = Modifier.fillMaxWidth(),
@@ -254,6 +260,7 @@ private fun ProfileContent(
             }
 
             item {
+                OmdshDivider(startOffset = 0.dp)
                 ScrollableTabRow(
                     selectedTabIndex = state.tab,
                     edgePadding = 8.dp,
@@ -277,6 +284,7 @@ private fun ProfileContent(
             when (state.tab) {
                 0 -> items(state.posts, key = { it.pid + it.createdAt }) { post ->
                     SimplePostRow(post, onPostClick, onUserClick, onEditPost, isSelf)
+                    OmdshDivider(startOffset = 16.dp)
                 }
                 1 -> items(state.comments, key = { it.cid }) { c ->
                     Column(
@@ -300,6 +308,7 @@ private fun ProfileContent(
                 }
                 2 -> items(state.favorites, key = { it.pid + it.createdAt }) { post ->
                     SimplePostRow(post, onPostClick, onUserClick, onEditPost, isSelf)
+                    OmdshDivider(startOffset = 16.dp)
                 }
                 3 -> items(state.points, key = { it.createdAt + it.point }) { p ->
                     Row(
@@ -320,7 +329,7 @@ private fun ProfileContent(
                             text = (if (p.point >= 0) "+" else "") + p.point,
                             style = MaterialTheme.typography.titleSmall,
                             color = if (p.point >= 0) {
-                                MaterialTheme.colorScheme.primary
+                                com.omdsh.app.ui.theme.OmdshExtraColors.current.Success
                             } else {
                                 MaterialTheme.colorScheme.error
                             },
@@ -336,12 +345,18 @@ private fun ProfileContent(
 }
 
 @Composable
-private fun StatCell(label: String, value: Int) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun StatCell(label: String, value: Int, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         Text(
             text = value.toString(),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
         )
         Text(
             text = label,
@@ -381,8 +396,13 @@ private fun SimplePostRow(
             )
         }
         if (isSelf) {
-            IconButton(onClick = { onEditPost(post.pid) }) {
-                Icon(Icons.Filled.Edit, contentDescription = "编辑")
+            IconButton(onClick = { onEditPost(post.pid) }, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Filled.Edit,
+                    contentDescription = "编辑",
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

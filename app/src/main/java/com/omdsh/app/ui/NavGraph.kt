@@ -1,5 +1,6 @@
 package com.omdsh.app.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +35,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.omdsh.app.ui.components.OmdshDivider
 import com.omdsh.app.ui.theme.OmdshExtraColors
 import com.omdsh.app.ui.screens.AuthScreen
 import com.omdsh.app.ui.screens.AuthViewModel
@@ -110,10 +113,12 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 0.dp,
-                ) {
+                Column {
+                    OmdshDivider(startOffset = 0.dp)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                    ) {
                     bottomTabs.forEach { tab ->
                         val selected = backStackEntry?.destination?.hierarchy
                             ?.any { it.route == tab.route } == true
@@ -141,13 +146,17 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
                             },
                             label = { Text(tab.label) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                // 选中态用品牌主色（#0369A1），indicator 透明。
+                                // 之前用 onPrimaryContainer 深藏青 + 大色块，
+                                // 视觉上像"被选中的是背景块"，而不是品牌色高亮。
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = Color.Transparent,
                                 unselectedIconColor = OmdshExtraColors.current.MetaFaint,
                                 unselectedTextColor = OmdshExtraColors.current.MetaFaint,
                             ),
                         )
+                        }
                     }
                 }
             }
@@ -161,7 +170,7 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
             // ---------- 首页：帖子列表 ----------
             composable(Routes.HOME) {
                 val vm: PostListViewModel = viewModel(
-                    factory = PostListViewModel.factory(appViewModel.api),
+                    factory = PostListViewModel.factory(appViewModel.container),
                 )
                 PostListScreen(
                     viewModel = vm,
@@ -179,7 +188,7 @@ fun OmdshNavHost(appViewModel: AppViewModel) {
             // ---------- 标签 ----------
             composable(Routes.TAGS) {
                 TagsScreen(
-                    api = appViewModel.api,
+                    container = appViewModel.container,
                     onTagClick = { tag ->
                         navController.navigate(Routes.HOME) {
                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }

@@ -5,17 +5,24 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewModelScope
+import com.omdsh.app.data.AppContainer
+import com.omdsh.app.data.local.LoadState
 import com.omdsh.app.data.model.Post
 import com.omdsh.app.data.model.Tag
 import com.omdsh.app.data.remote.ApiResult
-import com.omdsh.app.data.remote.OmdshApi
+import com.omdsh.app.data.remote.mapData
+import com.omdsh.app.data.remote.PostsResponse
+import com.omdsh.app.data.remote.TagsResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class PostListUiState(
     val loading: Boolean = false,
+    /** 后台刷新中（已有内容在显示，不转圈）。 */
+    val refreshing: Boolean = false,
     val loadingMore: Boolean = false,
     val error: String? = null,
     val posts: List<Post> = emptyList(),
@@ -36,7 +43,7 @@ data class PostListUiState(
  *  2. 置顶帖固定排在最前
  *  3. 分页用 total 判断是否还有更多
  */
-class PostListViewModel(private val api: OmdshApi) : ViewModel() {
+class PostListViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _state = MutableStateFlow(PostListUiState())
     val state: StateFlow<PostListUiState> = _state.asStateFlow()
@@ -48,11 +55,22 @@ class PostListViewModel(private val api: OmdshApi) : ViewModel() {
         refresh()
     }
 
+    /**
+     * 标签列表走缓存优先：先显示本地缓存，再后台刷新。
+     * 标签变化极少，缓存命中率极高，切标签页秒开。
+     */
     fun loadTags() {
         viewModelScope.launch {
-            when (val r = api.tags()) {
-                is ApiResult.Success -> _state.value = _state.value.copy(tags = r.data)
-                is ApiResult.Error -> Unit
+            container.cachedLoader.load(
+                key = "tags",
+                serializer = TagsResponse.serializer(),
+                fetch = { container.api.tags().mapData { TagsResponse(success = true, tags = it) } },
+            ).collect { st ->
+                when (st) {
+                    is LoadState.Data -> _state.update { it.copy(tags = st.value.tags) }
+                    is LoadState.Error -> Unit
+                    LoadState.Loading -> Unit
+                }
             }
         }
     }
@@ -68,35 +86,62 @@ class PostListViewModel(private val api: OmdshApi) : ViewModel() {
 
     fun search() = refresh()
 
+    /**
+     * 刷新首页帖子：缓存优先。
+     *
+     * 关键点：有缓存时 loading 保持 false（列表直接显示旧数据，不转圈），
+     * 网络回来后静默覆盖；只有「没缓存 + 网络中」才显示进度条。
+     */
     fun refresh() {
+        val tag = _state.value.selectedTag
+        val key = _state.value.searchKey.takeIf { it.isNotBlank() }
         viewModelScope.launch {
-            _state.value = _state.value.copy(loading = true, error = null)
             page = 1
-            when (val r = api.postList(
-                page = 1,
-                size = PAGE_SIZE,
-                tag = _state.value.selectedTag,
-                key = _state.value.searchKey.takeIf { it.isNotBlank() },
-            )) {
-                is ApiResult.Success -> {
-                    val posts = dedupe(r.data.posts)
-                    _state.value = _state.value.copy(
-                        loading = false,
-                        posts = posts,
-                        total = r.data.total ?: posts.size,
-                        hasMore = posts.size < (r.data.total ?: posts.size),
-                        error = null,
-                    )
-                }
-                is ApiResult.Error -> {
-                    _state.value = _state.value.copy(
-                        loading = false,
-                        error = r.message,
-                        posts = emptyList(),
-                        hasMore = false,
-                    )
+            container.cachedLoader.load(
+                key = postCacheKey(tag, key),
+                serializer = PostsResponse.serializer(),
+                fetch = {
+                    container.api.postList(
+                        page = 1,
+                        size = PAGE_SIZE,
+                        tag = tag,
+                        key = key,
+                    ).mapData { PostsResponse(success = true, posts = it.posts, total = it.total) }
+                },
+            ).collect { st ->
+                when (st) {
+                    is LoadState.Data -> {
+                        val posts = dedupe(st.value.posts)
+                        val total = st.value.total ?: posts.size
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                posts = posts,
+                                total = total,
+                                hasMore = posts.size < total,
+                                error = null,
+                                // 标记这份数据来自缓存，UI 可以显示一个轻量「刷新中」提示
+                                refreshing = !st.fromCache,
+                            )
+                        }
+                    }
+                    is LoadState.Error -> {
+                        // 有旧数据就保留，只提示错误；没有数据才清空
+                        _state.update {
+                            if (it.posts.isEmpty()) {
+                                it.copy(loading = false, error = st.message, hasMore = false, refreshing = false)
+                            } else {
+                                it.copy(loading = false, error = st.message, refreshing = false)
+                            }
+                        }
+                    }
+                    LoadState.Loading -> {
+                        // 只有在没有缓存内容时才转圈
+                        _state.update { if (it.posts.isEmpty()) it.copy(loading = true) else it }
+                    }
                 }
             }
+            _state.update { it.copy(loading = false, refreshing = false) }
         }
     }
 
@@ -107,7 +152,7 @@ class PostListViewModel(private val api: OmdshApi) : ViewModel() {
         viewModelScope.launch {
             _state.value = s.copy(loadingMore = true)
             page += 1
-            when (val r = api.postList(
+            when (val r = container.api.postList(
                 page = page,
                 size = PAGE_SIZE,
                 tag = s.selectedTag,
@@ -147,9 +192,13 @@ class PostListViewModel(private val api: OmdshApi) : ViewModel() {
     companion object {
         const val PAGE_SIZE = 20
 
-        fun factory(api: OmdshApi): ViewModelProvider.Factory =
+        fun factory(container: AppContainer): ViewModelProvider.Factory =
             viewModelFactory {
-                initializer { PostListViewModel(api) }
+                initializer { PostListViewModel(container) }
             }
+
+        /** 帖子列表缓存 key（按标签/搜索词区分）。 */
+        fun postCacheKey(tag: String?, key: String?): String =
+            "posts_" + (tag ?: "all") + "_" + (key ?: "")
     }
 }

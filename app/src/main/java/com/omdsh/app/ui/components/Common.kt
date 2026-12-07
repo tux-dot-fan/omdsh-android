@@ -1,6 +1,7 @@
 package com.omdsh.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,10 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +62,18 @@ fun Avatar(
     val density = LocalDensity.current
     val sizePx = with(density) { size.toPx() }
 
+    // fallback 底色按 username 哈希从品牌色盘稳定取色：
+    // 同一用户每次渲染都是同一个颜色，一屏灰点变成有节奏的品牌色点。
+    val (fallbackBg, fallbackFg) = remember(username) {
+        val palette = extra.AvatarPalette
+        if (palette.isEmpty()) {
+            extra.AvatarFallback to extra.AvatarFallbackText
+        } else {
+            val h = username.fold(0) { acc, c -> (acc * 31 + c.code) and 0x7FFFFFFF }
+            palette[h % palette.size]
+        }
+    }
+
     Box(
         modifier = modifier
             .size(size)
@@ -69,28 +84,43 @@ fun Avatar(
         Box(
             modifier = Modifier
                 .size(size)
-                .background(extra.AvatarFallback, shape),
+                .background(fallbackBg, shape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = username.take(1).uppercase().ifBlank { "?" },
-                color = extra.AvatarFallbackText,
+                color = fallbackFg,
                 fontWeight = FontWeight.Bold,
-                fontSize = (size.value * 0.38f).sp,
+                // 稳定映射，避免 60dp 头像算出 22.8sp 这种奇怪字号
+                fontSize = when {
+                    size.value >= 56f -> 22.sp
+                    size.value >= 44f -> 18.sp
+                    size.value >= 36f -> 15.sp
+                    else -> 13.sp
+                },
             )
         }
 
         // 上层：真实头像
         if (model != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
+            // 关键性能点 1：remember 住 ImageRequest。
+            // ImageRequest 没有实现 equals，每次重组 new 一个新对象，
+            // Coil 会当成新请求重新走一遍（解码 + 缓存查询），
+            // 列表滚动时这是实打实的掉帧来源。
+            // 只在 (model, 尺寸) 变化时才重建。
+            val ctx = LocalContext.current
+            val request = remember(model, sizePx) {
+                ImageRequest.Builder(ctx)
                     .data(model)
-                    // 关键性能点：限制解码尺寸到头像实际大小，
+                    // 关键性能点 2：限制解码尺寸到头像实际大小，
                     // 否则 Coil 会按原图分辨率解码，40dp 的头像拖垮列表滚动
                     .size(sizePx.toInt())
                     .scale(Scale.FILL)
                     .precision(Precision.INEXACT)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = username,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(size),
@@ -113,8 +143,9 @@ fun TagChip(
 ) {
     val extra = OmdshExtraColors.current
     val chipModifier = modifier
-        .clip(RoundedCornerShape(6.dp))
+        .clip(RoundedCornerShape(8.dp))
         .background(extra.TagBg)
+        .border(1.dp, extra.TagBorder, RoundedCornerShape(8.dp))
         .then(
             if (onClick != null) {
                 Modifier.clickable(onClick = onClick)
@@ -122,7 +153,7 @@ fun TagChip(
                 Modifier
             },
         )
-        .padding(horizontal = 6.dp, vertical = 2.dp)
+        .padding(horizontal = 8.dp, vertical = 3.dp)
 
     Text(
         text = text,
@@ -209,10 +240,7 @@ fun CountBadge(
 ) {
     val extra = OmdshExtraColors.current
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(extra.TagBg)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+        modifier = modifier.padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -220,11 +248,11 @@ fun CountBadge(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(14.dp),
-            tint = extra.MetaText,
+            tint = extra.MetaFaint,
         )
         Text(
             text = "$count",
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             color = extra.MetaText,
         )
     }
@@ -243,11 +271,31 @@ fun SectionHeader(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.weight(1f))
         trailing?.invoke()
     }
+}
+
+/**
+ * 统一分隔线。
+ *
+ * 网站风格是「细分隔线 + 内缩」，不是满宽实线，也不是卡片阴影。
+ * startOffset 让分隔线与列表文字左边界对齐，视觉更整齐。
+ */
+@Composable
+fun OmdshDivider(
+    modifier: Modifier = Modifier,
+    startOffset: Dp = 16.dp,
+    color: Color? = null,
+) {
+    HorizontalDivider(
+        modifier = modifier.padding(start = startOffset),
+        thickness = 1.dp,
+        color = color ?: OmdshExtraColors.current.Divider,
+    )
 }

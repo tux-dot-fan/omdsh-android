@@ -36,10 +36,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
     }
@@ -47,6 +43,10 @@ android {
     composeOptions {
         // 对应 Kotlin 1.9.23
         kotlinCompilerExtensionVersion = "1.5.11"
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
     }
 
     packaging {

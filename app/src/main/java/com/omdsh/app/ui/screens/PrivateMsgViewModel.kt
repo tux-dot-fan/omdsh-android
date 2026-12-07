@@ -6,11 +6,14 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewModelScope
 import com.omdsh.app.data.AppContainer
+import com.omdsh.app.data.local.LoadState
 import com.omdsh.app.data.model.Conversation
 import com.omdsh.app.data.model.MessageDTO
 import com.omdsh.app.data.model.UserBrief
 import com.omdsh.app.data.model.UserCandidate
 import com.omdsh.app.data.remote.ApiResult
+import com.omdsh.app.data.remote.mapData
+import com.omdsh.app.data.remote.PrivateMsgResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,19 +64,38 @@ class PrivateMsgViewModel(
         loadConversations()
     }
 
-    /** 拉取我的私信并聚合成会话列表。 */
+    /**
+     * 拉取我的私信并聚合成会话列表：缓存优先。
+     *
+     * 私信是用户最常看也最怕等待的页面 —— 有缓存就直接渲染会话列表，
+     * 网络结果回来后静默刷新（新建的消息会自动出现）。
+     */
     fun loadConversations() {
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = it.conversations.isEmpty(), error = null) }
         viewModelScope.launch {
-            when (val r = container.api.privateMsgList()) {
-                is ApiResult.Success -> _state.update {
-                    it.copy(
-                        loading = false,
-                        conversations = buildConversations(r.data.list, myUsername),
-                    )
-                }
-                is ApiResult.Error -> _state.update {
-                    it.copy(loading = false, error = r.message)
+            container.cachedLoader.load(
+                key = "private_msgs_$myUsername",
+                serializer = PrivateMsgResponse.serializer(),
+                fetch = {
+                    container.api.privateMsgList().mapData {
+                        PrivateMsgResponse(success = true, list = it.list, total = it.total)
+                    }
+                },
+            ).collect { st ->
+                when (st) {
+                    is LoadState.Data -> _state.update {
+                        it.copy(
+                            loading = false,
+                            conversations = buildConversations(st.value.list, myUsername),
+                            error = null,
+                        )
+                    }
+                    is LoadState.Error -> _state.update {
+                        it.copy(loading = false, error = st.message)
+                    }
+                    LoadState.Loading -> _state.update {
+                        if (it.conversations.isEmpty()) it.copy(loading = true) else it
+                    }
                 }
             }
         }

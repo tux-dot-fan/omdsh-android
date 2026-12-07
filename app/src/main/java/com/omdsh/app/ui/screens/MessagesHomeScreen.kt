@@ -23,8 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.omdsh.app.ui.components.OmdshDivider
 import com.omdsh.app.ui.theme.OmdshExtraColors
 
 /**
@@ -56,14 +55,7 @@ fun MessagesHomeScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        TopAppBar(
-            title = { Text("消息", fontWeight = FontWeight.Bold) },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                titleContentColor = MaterialTheme.colorScheme.onBackground,
-            ),
-        )
-
+        // 列表内大标题：省掉冗余 TopAppBar 的 56dp。
         // 不能用 return@Column 提前返回：Column 内容 lambda 里提前 return 会让
         // Compose group 栈失衡，触发 IndexOutOfBoundsException（ComposerImpl.exitGroup）。
         // 改成 if/else 分支，保证每一帧的 group 数量一致。
@@ -91,12 +83,19 @@ fun MessagesHomeScreen(
                 }
             }
         } else {
+            Text(
+                text = "消息",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+            )
             MessageEntryRow(
                 icon = Icons.Filled.Notifications,
                 title = "通知",
                 subtitle = "评论、回复、点赞等互动提醒",
                 onClick = onOpenNotification,
             )
+            OmdshDivider(startOffset = 70.dp)
             MessageEntryRow(
                 icon = Icons.Filled.Chat,
                 title = "私信",
@@ -133,7 +132,7 @@ private fun MessageEntryRow(
                     imageVector = icon,
                     contentDescription = title,
                     modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
         }

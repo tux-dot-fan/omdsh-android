@@ -1,8 +1,10 @@
 package com.omdsh.app.ui.screens
 
 import android.text.Html
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.DoneAll
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.omdsh.app.core.Config
 import com.omdsh.app.data.model.MessageDTO
+import com.omdsh.app.ui.components.OmdshDivider
 import com.omdsh.app.util.TimeFormat
 
 /**
@@ -86,10 +91,11 @@ fun NotificationScreen(
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                containerColor = MaterialTheme.colorScheme.surface,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
             ),
         )
+        OmdshDivider(startOffset = 0.dp)
 
         // 不能用 return@Column 提前返回：Column 内容 lambda 里提前 return 会让
         // Compose group 栈失衡，触发 IndexOutOfBoundsException（ComposerImpl.exitGroup）。
@@ -113,6 +119,7 @@ fun NotificationScreen(
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(state.messages, key = { it.id }) { msg ->
                         NotificationRow(msg, onPostClick) { vm.markRead(msg.id) }
+                        OmdshDivider(startOffset = 62.dp)
                     }
                 }
             }
@@ -134,9 +141,21 @@ private fun NotificationRow(
                 onClick()
                 if (pid != null) onPostClick(pid)
             }
+            // 未读行加浅底色，一眼能看出哪些还没读
+            .background(if (msg.read) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
+        // 未读左侧竖条
+        if (!msg.read) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(36.dp)
+                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+            )
+            Spacer(Modifier.width(9.dp))
+        }
         com.omdsh.app.ui.components.Avatar(
             model = Config.avatarUrl(msg.from?.avatarUrl.orEmpty(), msg.from?.headImg),
             username = msg.from?.username.orEmpty(),
@@ -167,17 +186,12 @@ private fun NotificationRow(
             )
             if (!msg.read) {
                 Spacer(Modifier.height(6.dp))
-                Surface(
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        text = "未读",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
+                Text(
+                    text = "未读",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
