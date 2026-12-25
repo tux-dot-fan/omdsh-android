@@ -77,6 +77,32 @@ class CachedLoader(private val cache: DiskCache) {
         }
     }
 
+    /**
+     * 强制走网络（跳过缓存读取）。
+     *
+     * 用于「用户手动点刷新」：用户明确要求最新数据，
+     * 这时先吐旧缓存再静默覆盖会让刷新看起来「什么都没发生」。
+     * 这里直接拉网络，拿到结果后照常写回缓存。
+     */
+    fun <T> loadFresh(
+        key: String,
+        serializer: KSerializer<T>,
+        fetch: suspend () -> ApiResult<T>,
+    ): Flow<LoadState<T>> = flow {
+        emit(LoadState.Loading)
+        when (val r = fetch()) {
+            is ApiResult.Success -> {
+                cache.write(
+                    key,
+                    CacheEntry(r.data, System.currentTimeMillis()),
+                    CacheEntry.serializer(serializer),
+                )
+                emit(LoadState.Data(r.data, fromCache = false))
+            }
+            is ApiResult.Error -> emit(LoadState.Error(r.message))
+        }
+    }
+
     /** List 版本的便捷重载。 */
     fun <T> loadList(
         key: String,

@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
+
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.RemoveRedEye
@@ -41,8 +43,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
+
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -106,7 +112,10 @@ fun PostListScreen(
                     )
                 },
                 actions = {
-                    IconButton(onClick = { viewModel.refresh() }) {
+                    IconButton(
+                        onClick = { viewModel.refresh(manual = true) },
+                        enabled = !state.refreshing,
+                    ) {
                         Icon(Icons.Filled.Refresh, contentDescription = "刷新")
                     }
                 },
@@ -189,10 +198,55 @@ fun PostListScreen(
                 }
             }
 
+            // 顶部进度条：固定在列表上方，不随列表滚动消失。
+            // 手动刷新 / 后台静默刷新时都显示，让用户明确知道"正在刷新"。
+            if (state.loading || state.refreshing) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            }
+
+            // 错误条：即使列表已有内容也要显示，否则"刷新失败"看起来像"没刷新"
+            if (state.error != null && state.posts.isNotEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = state.error!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 8.dp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = { viewModel.refresh(manual = true) }) {
+                            Text("重试", color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    }
+                }
+            }
+
             when {
                 state.loading && state.posts.isEmpty() -> LoadingState()
                 state.error != null && state.posts.isEmpty() ->
-                    ErrorState(state.error!!, onRetry = { viewModel.refresh() })
+                    ErrorState(state.error!!, onRetry = { viewModel.refresh(manual = true) })
                 state.posts.isEmpty() -> EmptyState("没有找到帖子")
                 else -> {
                     LazyColumn(
@@ -200,14 +254,6 @@ fun PostListScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 96.dp),
                     ) {
-                        if (state.loading) {
-                            item {
-                                LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
                         items(state.posts, key = { it.pid + it.createdAt }) { post ->
                             PostRow(post = post, onClick = { onPostClick(post.pid) })
                             OmdshDivider(startOffset = 68.dp)

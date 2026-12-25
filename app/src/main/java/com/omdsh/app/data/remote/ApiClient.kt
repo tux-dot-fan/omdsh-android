@@ -186,11 +186,7 @@ class ApiClient(
         }
 
         // 2) 正常反序列化
-        runCatching { json.decodeFromString(serializer, text) }
-            .onFailure { e ->
-                android.util.Log.w("OmdshApi", "解析失败: ${e.message}")
-            }
-            .getOrNull()?.let {
+        runCatching { json.decodeFromString(serializer, text) }.getOrNull()?.let {
             return ApiResult.Success(it)
         }
 

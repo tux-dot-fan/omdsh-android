@@ -52,7 +52,7 @@ class PostListViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         loadTags()
-        refresh()
+        refresh(manual = false)
     }
 
     /**
@@ -77,14 +77,14 @@ class PostListViewModel(private val container: AppContainer) : ViewModel() {
 
     fun selectTag(tag: String?) {
         _state.value = _state.value.copy(selectedTag = tag)
-        refresh()
+        refresh(manual = false)
     }
 
     fun setSearchKey(key: String) {
         _state.value = _state.value.copy(searchKey = key)
     }
 
-    fun search() = refresh()
+    fun search() = refresh(manual = false)
 
     /**
      * 刷新首页帖子：缓存优先。
@@ -92,23 +92,37 @@ class PostListViewModel(private val container: AppContainer) : ViewModel() {
      * 关键点：有缓存时 loading 保持 false（列表直接显示旧数据，不转圈），
      * 网络回来后静默覆盖；只有「没缓存 + 网络中」才显示进度条。
      */
-    fun refresh() {
+    /**
+     * 刷新帖子列表。
+     *
+     * @param manual 用户手动点刷新。手动刷新会**跳过缓存直连网络**，
+     *   并显示顶部进度条直到请求完成 —— 用户点了刷新就该看到"正在刷新"。
+     *   自动刷新（首次进入 / 切标签）走缓存优先：先秒开旧内容，再静默更新。
+     */
+    fun refresh(manual: Boolean = false) {
         val tag = _state.value.selectedTag
         val key = _state.value.searchKey.takeIf { it.isNotBlank() }
         viewModelScope.launch {
             page = 1
-            container.cachedLoader.load(
-                key = postCacheKey(tag, key),
-                serializer = PostsResponse.serializer(),
-                fetch = {
-                    container.api.postList(
-                        page = 1,
-                        size = PAGE_SIZE,
-                        tag = tag,
-                        key = key,
-                    ).mapData { PostsResponse(success = true, posts = it.posts, total = it.total) }
-                },
-            ).collect { st ->
+            if (manual) {
+                // 手动刷新：有内容也转圈（进度条在列表顶部）
+                _state.update { it.copy(refreshing = true, error = null) }
+            }
+            val flow = if (manual) {
+                // 强制走网络，跳过缓存读取
+                container.cachedLoader.loadFresh(
+                    key = postCacheKey(tag, key),
+                    serializer = PostsResponse.serializer(),
+                    fetch = { fetchPosts(tag, key) },
+                )
+            } else {
+                container.cachedLoader.load(
+                    key = postCacheKey(tag, key),
+                    serializer = PostsResponse.serializer(),
+                    fetch = { fetchPosts(tag, key) },
+                )
+            }
+            flow.collect { st ->
                 when (st) {
                     is LoadState.Data -> {
                         val posts = dedupe(st.value.posts)
@@ -120,8 +134,8 @@ class PostListViewModel(private val container: AppContainer) : ViewModel() {
                                 total = total,
                                 hasMore = posts.size < total,
                                 error = null,
-                                // 标记这份数据来自缓存，UI 可以显示一个轻量「刷新中」提示
-                                refreshing = !st.fromCache,
+                                // fromCache=true 表示这份是旧缓存，网络还在后台跑
+                                refreshing = st.fromCache,
                             )
                         }
                     }
@@ -136,7 +150,7 @@ class PostListViewModel(private val container: AppContainer) : ViewModel() {
                         }
                     }
                     LoadState.Loading -> {
-                        // 只有在没有缓存内容时才转圈
+                        // 只有在没有缓存内容时才整屏转圈；手动刷新用顶部进度条
                         _state.update { if (it.posts.isEmpty()) it.copy(loading = true) else it }
                     }
                 }
@@ -144,6 +158,15 @@ class PostListViewModel(private val container: AppContainer) : ViewModel() {
             _state.update { it.copy(loading = false, refreshing = false) }
         }
     }
+
+    /** 统一的拉取逻辑（手动/自动共用）。 */
+    private suspend fun fetchPosts(tag: String?, key: String?): ApiResult<PostsResponse> =
+        container.api.postList(
+            page = 1,
+            size = PAGE_SIZE,
+            tag = tag,
+            key = key,
+        ).mapData { PostsResponse(success = true, posts = it.posts, total = it.total) }
 
     fun loadMore() {
         val s = _state.value
