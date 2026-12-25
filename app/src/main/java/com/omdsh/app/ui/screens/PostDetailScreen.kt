@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
@@ -480,11 +481,19 @@ fun CommentInputBar(
                 Text("提及")
             }
             Spacer(Modifier.width(4.dp))
-            IconButton(onClick = onSend, enabled = !sending) {
+            // 发送按钮：之前误用了 PushPin（图钉）图标，语义完全不对，
+            // 改成纸飞机 Send 图标 + "发送" 文案，和旁边的"提及"按钮保持一致。
+            TextButton(onClick = onSend, enabled = !sending) {
                 if (sending) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp))
                 } else {
-                    Icon(Icons.Filled.PushPin, contentDescription = "发送")
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "发送",
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("发送")
                 }
             }
         }

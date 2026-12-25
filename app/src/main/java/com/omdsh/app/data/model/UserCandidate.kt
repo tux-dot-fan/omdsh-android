@@ -26,6 +26,9 @@ data class UserCandidate(
     /** 来自热门用户接口时是积分；来自帖子作者时没有 */
     val points: Int = 0,
 ) {
-    /** 有真实头像 URL 才显示图，否则走 fallback 首字母。 */
-    fun avatarOrEmpty(): String = headImg.orEmpty()
+    /**
+     * 头像 URL。和 [com.omdsh.app.core.Config.avatarUrl] 保持一致：
+     * 有上传头像（headImg）就用它，否则按 avatarUrl hash 映射到站点本地兜底 SVG。
+     */
+    fun avatarOrEmpty(): String = com.omdsh.app.core.Config.avatarUrl(avatarUrl, headImg)
 }
